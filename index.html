@@ -1,1 +1,180 @@
-<!doctype html><title>live log</title>placeholder
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HOI4 Live Tools · live log</title>
+<meta name="description" content="Live diagnostics of the HOI4 Live Tools agent's streamed Germany run: every order and its result, the plan, problems and pace.">
+<style>
+:root{--bg:#000;--text:#f2f2f2;--dim:#a0a0a0;--faint:#606060;--hdr:#141414;--line:#222;
+--live:#eb3434;--ok:#5ee38a;--bad:#ff6b6b;--agent:#d97757;--sand:#e2c896;--warn:#ffb547}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 Inter,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.mono{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+main{max-width:1180px;margin:0 auto;padding:20px 18px 60px}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;margin-bottom:14px}
+.badge{display:inline-flex;align-items:center;gap:10px;font:700 18px/1 "JetBrains Mono",ui-monospace,Menlo,monospace;letter-spacing:.06em}
+.dot{width:14px;height:14px;border-radius:50%;background:var(--live);box-shadow:0 0 0 0 rgba(235,52,52,.6);animation:pulse 2s ease-in-out infinite}
+.dot.test{background:var(--warn);animation:none}.dot.ended{background:var(--faint);animation:none}
+@keyframes pulse{0%,100%{box-shadow:0 0 4px 2px rgba(235,52,52,.35)}50%{box-shadow:0 0 14px 6px rgba(235,52,52,.55)}}
+.date{font-size:34px;font-weight:700;letter-spacing:-.01em}
+.sub{color:var(--dim)}
+.banner{border:1px solid #4a3a16;background:#140f04;color:var(--warn);padding:12px 16px;margin:6px 0 16px;border-radius:4px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:18px}
+section{margin-top:18px}
+h2{margin:0 0 10px;background:var(--hdr);border-left:4px solid var(--c,var(--sand));color:var(--c,var(--sand));
+font:700 14px/1 "JetBrains Mono",ui-monospace,Menlo,monospace;letter-spacing:.08em;padding:9px 12px;text-transform:uppercase}
+.figs{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 14px}
+@media(max-width:620px){.figs{grid-template-columns:repeat(2,1fr)}.date{font-size:26px}}
+.fig .l{font:600 11px/1.2 "JetBrains Mono",ui-monospace,Menlo,monospace;color:var(--faint);letter-spacing:.05em;text-transform:uppercase}
+.fig .v{font-size:26px;font-weight:650}
+.kv{display:flex;gap:10px;padding:3px 0}.kv .k{color:var(--dim);min-width:150px}
+table{width:100%;border-collapse:collapse}
+td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+td.d{white-space:nowrap;color:var(--faint);font-family:"JetBrains Mono",ui-monospace,Menlo,monospace;font-size:14px;width:1%}
+td.m{width:1%;font-weight:700}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}.why{color:var(--dim)}
+.goal-left{color:var(--sand);font-family:"JetBrains Mono",ui-monospace,Menlo,monospace;text-align:right;white-space:nowrap;width:1%}
+.state{font-size:13px;color:var(--faint);white-space:nowrap}
+.filters button{background:var(--hdr);color:var(--dim);border:1px solid var(--line);padding:5px 10px;margin:0 6px 8px 0;border-radius:3px;font:inherit;cursor:pointer}
+.filters button.on{color:var(--text);border-color:var(--agent)}
+.note{color:var(--faint);font-size:13px;margin-top:26px}
+.fresh{font-size:13px}
+a{color:var(--agent)}
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <span class="badge"><span id="dot" class="dot test"></span><span id="state">LOADING</span></span>
+    <span class="date" id="gdate">—</span>
+    <span class="sub mono" id="meta"></span>
+    <span class="sub fresh mono" id="fresh"></span>
+  </div>
+  <div class="banner" id="banner" hidden></div>
+
+  <div class="grid">
+    <section style="--c:var(--sand)"><h2>Country</h2><div class="figs" id="figs"></div><div id="kvs" style="margin-top:10px"></div></section>
+    <section style="--c:var(--agent)"><h2>The agent · orders, pace, health</h2><div id="agent"></div></section>
+  </div>
+
+  <section style="--c:var(--sand)"><h2>Plan · days left</h2><table id="goals"></table></section>
+  <section style="--c:var(--warn)"><h2>Problems · open first, then solved</h2><table id="problems"></table></section>
+  <section style="--c:var(--agent)"><h2>Every action · newest first</h2>
+    <div class="filters"><button data-f="all" class="on">All</button><button data-f="failed">Failed only</button><button data-f="verified">Verified only</button></div>
+    <table id="actions"></table></section>
+  <section style="--c:var(--agent)" id="narr-s"><h2>What the narrator said</h2><table id="narr"></table></section>
+
+  <p class="note" id="howfresh"></p>
+  <p class="note">HOI4 Live Tools is free and open source: <a href="https://github.com/klimPaskov/HOI4-Live-Tools">github.com/klimPaskov/HOI4-Live-Tools</a>.
+  This page shows the agent's own log of a Hearts of Iron IV run, in plain words. "Verified" means the game showed the change after the order;
+  "failed" means it did not, with the reason the agent logged.</p>
+</main>
+<script>
+"use strict";
+const API = "https://api.github.com/repos/klimPaskov/hoi4-live-log/contents/live.json?ref=data";
+const RAW = "https://raw.githubusercontent.com/klimPaskov/hoi4-live-log/data/live.json";
+const EVERY = 90;   // seconds between checks (GitHub allows 60 unauthenticated checks an hour per network)
+const START = "6 Dec, 12:00 EET (10:00 UTC)";
+let data = null, source = "", lastOk = 0, filter = "all", timer = null;
+
+const $ = id => document.getElementById(id);
+function el(tag, cls, text){ const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = String(text); return e; }
+function row(cells){ const tr = el("tr"); for (const [cls, text] of cells) tr.appendChild(el("td", cls, text)); return tr; }
+function num(v, kind){
+  if (v == null) return "—";
+  if (kind === "pct") return Math.round(v * 100) + "%";
+  if (kind === "mp") return v >= 1e6 ? (v / 1e6).toFixed(2) + "M" : Math.round(v / 1e3) + "k";
+  return Math.round(v).toLocaleString("en-GB");
+}
+function ago(s){ s = Math.max(0, Math.round(s)); return s < 90 ? s + " s" : Math.round(s / 60) + " min"; }
+
+async function fetchData(){
+  try {
+    const r = await fetch(API, {cache: "no-store"});
+    if (r.ok) {
+      const j = await r.json();
+      const bin = atob(j.content.replace(/\s/g, ""));
+      const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+      source = "live"; return JSON.parse(new TextDecoder().decode(bytes));
+    }
+  } catch (e) {}
+  const r2 = await fetch(RAW + "?v=" + Date.now(), {cache: "no-store"});   // fallback: GitHub's copy, up to 5 min older
+  source = "copy"; return r2.json();
+}
+
+function render(){
+  const d = data; if (!d) return;
+  const mode = d.mode;
+  $("dot").className = "dot" + (mode === "live" ? "" : mode === "ended" ? " ended" : " test");
+  $("state").textContent = mode === "live" ? "LIVE" : mode === "ended" ? "RUN ENDED" : "TEST DATA";
+  $("gdate").textContent = d.game_date || "—";
+  $("meta").textContent = [d.country, d.rules, d.paused ? "paused" : (d.speed ? "speed " + d.speed : null)].filter(Boolean).join(" · ");
+  const b = $("banner");
+  if (mode === "test") { b.hidden = false; b.textContent = "TEST DATA: replayed from an earlier practice run, not the live game. The streamed run starts " + START + "; this page switches to it by itself."; }
+  else if (mode === "ended") { b.hidden = false; b.textContent = "The run has ended. This is its final log."; }
+  else b.hidden = true;
+
+  const F = d.figures || {}, figs = $("figs"); figs.replaceChildren();
+  for (const [l, v, k] of [["Divisions", F.divisions], ["Manpower", F.manpower, "mp"], ["Military factories", F.military_factories], ["Civilian factories", F.civilian_factories],
+                           ["Dockyards", F.dockyards], ["Stability", F.stability, "pct"], ["War support", F.war_support, "pct"], ["Political power", F.political_power]]) {
+    const f = el("div", "fig"); f.appendChild(el("div", "l", l)); f.appendChild(el("div", "v", num(v, k))); figs.appendChild(f);
+  }
+  const kvs = $("kvs"); kvs.replaceChildren();
+  const kv = (k, v, cls) => { if (!v) return; const r = el("div", "kv"); r.appendChild(el("span", "k", k)); r.appendChild(el("span", cls || "", v)); kvs.appendChild(r); };
+  kv("National focus", d.focus); kv("At war with", d.war, "warn"); if (!d.war) kv("Next war", d.operation);
+
+  const O = d.orders || {}, P = d.pace || {}, H = d.health || {}, ag = $("agent"); ag.replaceChildren();
+  const line = (k, v, cls) => { const r = el("div", "kv"); r.appendChild(el("span", "k", k)); r.appendChild(el("span", "mono " + (cls || ""), v)); ag.appendChild(r); };
+  line("Orders sent", num(O.sent)); line("Verified", num(O.verified), "ok"); line("Failed", num(O.failed), O.failed ? "bad" : "");
+  line("Effect not seen", num(O.unconfirmed)); line("Retried", num(O.retried));
+  line("Real time per game year", P.minutes_per_game_year ? P.minutes_per_game_year + " min" : "—"); line("Pauses by the agent", num(P.pauses));
+  line("Tool calls", P.tool_calls_per_minute != null ? P.tool_calls_per_minute + " a minute" : "—");
+  line("Slowest game read", H.slowest_read ? H.slowest_read.what + ", " + H.slowest_read.ms + " ms" : "—");
+  line("Game reads", H.game_read_stale ? "STALE: no fresh read for 3 min" : (H.read_errors ? H.read_errors + " read errors" : "fresh"), H.game_read_stale ? "warn" : "");
+  if (H.module) line("In-game helper", H.module, H.module === "answering" ? "ok" : "warn");
+  if (H.stream_speed) line("Stream encoder", H.stream_speed.toFixed(2) + "x real time");
+
+  const g = $("goals"); g.replaceChildren();
+  for (const x of d.goals || []) g.appendChild(row([["goal-left", x.days_left != null && x.state === "open" ? x.days_left + " d" : ""], ["", x.goal], ["state", "by " + x.by + (x.state === "open" ? "" : " · " + x.state)]]));
+
+  const p = $("problems"); p.replaceChildren();
+  if (!(d.problems || []).length) p.appendChild(row([["m ok", "✓"], ["", "No problems logged"]]));
+  for (const x of d.problems || []) {
+    const tr = row([["m " + (x.solved ? "ok" : "bad"), x.solved ? "✓" : "✗"], ["", x.what + (x.times > 1 ? " (" + x.times + " times)" : "")],
+                    ["why", [x.why, x.solved ? "solved " + x.solved : x.next].filter(Boolean).join(" · ")], ["d", "since " + (x.opened || "?")]]);
+    p.appendChild(tr);
+  }
+
+  const a = $("actions"); a.replaceChildren();
+  for (const x of (d.actions || []).filter(x => filter === "all" || x.result === filter)) {
+    a.appendChild(row([["d", x.date || ""], ["m " + (x.result === "verified" ? "ok" : "bad"), x.result === "verified" ? "✓" : "✗"],
+                       [x.result === "verified" ? "" : "bad", x.what + (x.times > 1 ? " (" + x.times + " times)" : "")], ["why", x.why || ""]]));
+  }
+  const n = $("narr"); n.replaceChildren();
+  $("narr-s").hidden = !(d.narration || []).length;
+  for (const x of d.narration || []) n.appendChild(row([["d", x.date || ""], ["", x.text]]));
+  fresh();
+}
+
+function fresh(){
+  if (!data) return;
+  const age = Date.now() / 1000 - data.updated_utc;
+  $("fresh").textContent = "log written " + ago(age) + " ago" + (source === "copy" ? " · delayed copy" : "");
+  $("howfresh").textContent = "How fresh this is: the agent publishes its log every 60 s while the run is live, and this page checks every " + EVERY +
+    " s, so it is at most about 2.5 minutes behind the game. If GitHub's hourly limit for your network is used up, the page shows GitHub's cached copy, up to 5 minutes older.";
+}
+
+async function tick(){
+  try { data = await fetchData(); lastOk = Date.now(); render(); } catch (e) { $("fresh").textContent = "could not load the log, retrying"; }
+}
+function schedule(){ clearInterval(timer); timer = setInterval(() => { if (!document.hidden) tick(); }, EVERY * 1000); }
+document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - lastOk > EVERY * 1000) tick(); });
+for (const b of document.querySelectorAll(".filters button")) b.addEventListener("click", () => {
+  filter = b.dataset.f; for (const o of document.querySelectorAll(".filters button")) o.classList.toggle("on", o === b); render();
+});
+setInterval(fresh, 5000);
+tick(); schedule();
+</script>
+</body>
+</html>
