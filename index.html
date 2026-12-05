@@ -26,7 +26,7 @@ h2{margin:0 0 10px;background:var(--hdr);border-left:4px solid var(--c,var(--san
 font:700 14px/1 "JetBrains Mono",ui-monospace,Menlo,monospace;letter-spacing:.08em;padding:9px 12px;text-transform:uppercase}
 .figs{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 14px}
 @media(max-width:620px){.figs{grid-template-columns:repeat(2,1fr)}.date{font-size:26px}}
-.fig .l{font:600 11px/1.2 "JetBrains Mono",ui-monospace,Menlo,monospace;color:var(--faint);letter-spacing:.05em;text-transform:uppercase}
+.fig .l{min-height:2.5em;font:600 11px/1.2 "JetBrains Mono",ui-monospace,Menlo,monospace;color:var(--faint);letter-spacing:.05em;text-transform:uppercase}
 .fig .v{font-size:26px;font-weight:650}
 .kv{display:flex;gap:10px;padding:3px 0}.kv .k{color:var(--dim);min-width:150px}
 table{width:100%;border-collapse:collapse}
@@ -59,7 +59,7 @@ a{color:var(--agent)}
   </div>
 
   <section style="--c:var(--sand)"><h2>Plan · days left</h2><table id="goals"></table></section>
-  <section style="--c:var(--warn)"><h2>Problems · open first, then solved</h2><table id="problems"></table></section>
+  <section style="--c:var(--warn)"><h2>Problems · open, solved, then no longer seen</h2><table id="problems"></table></section>
   <section style="--c:var(--agent)"><h2>Every action · newest first</h2>
     <div class="filters"><button data-f="all" class="on">All</button><button data-f="failed">Failed only</button><button data-f="verified">Verified only</button></div>
     <table id="actions"></table></section>
@@ -141,8 +141,11 @@ function render(){
   const p = $("problems"); p.replaceChildren();
   if (!(d.problems || []).length) p.appendChild(row([["m ok", "✓"], ["", "No problems logged"]]));
   for (const x of d.problems || []) {
-    const tr = row([["m " + (x.solved ? "ok" : "bad"), x.solved ? "✓" : "✗"], ["", x.what + (x.times > 1 ? " (" + x.times + " times)" : "")],
-                    ["why", [x.why, x.solved ? "solved " + x.solved : x.next].filter(Boolean).join(" · ")], ["d", "since " + (x.opened || "?")]]);
+    const st = x.status || (x.solved ? "solved" : "open");
+    const mark = st === "solved" ? ["m ok", "✓"] : st === "quiet" ? ["m why", "–"] : ["m bad", "✗"];
+    const tail = st === "solved" ? "solved " + x.solved : st === "quiet" ? "not seen since " + (x.last_seen || x.opened) : x.next;
+    const tr = row([mark, [st === "open" ? "" : "why", x.what + (x.times > 1 ? " (" + x.times + " times)" : "")],
+                    ["why", [x.why, tail].filter(Boolean).join(" · ")], ["d", "since " + (x.opened || "?")]]);
     p.appendChild(tr);
   }
 
