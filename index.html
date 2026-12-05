@@ -83,6 +83,7 @@ function el(tag, cls, text){ const e = document.createElement(tag); if (cls) e.c
 function row(cells){ const tr = el("tr"); for (const [cls, text] of cells) tr.appendChild(el("td", cls, text)); return tr; }
 function num(v, kind){
   if (v == null) return "—";
+  if (kind === "txt") return String(v);
   if (kind === "pct") return Math.round(v * 100) + "%";
   if (kind === "mp") return v >= 1e6 ? (v / 1e6).toFixed(2) + "M" : Math.round(v / 1e3) + "k";
   return Math.round(v).toLocaleString("en-GB");
@@ -116,13 +117,18 @@ function render(){
   else b.hidden = true;
 
   const F = d.figures || {}, figs = $("figs"); figs.replaceChildren();
-  for (const [l, v, k] of [["Divisions", F.divisions], ["Manpower", F.manpower, "mp"], ["Military factories", F.military_factories], ["Civilian factories", F.civilian_factories],
-                           ["Dockyards", F.dockyards], ["Stability", F.stability, "pct"], ["War support", F.war_support, "pct"], ["Political power", F.political_power]]) {
+  const list = [["Divisions", F.divisions], ["Manpower", F.manpower, "mp"], ["Aircraft", F.aircraft], ["Ships", F.ships],
+                ["Military factories", F.military_factories], ["Civilian factories", F.civilian_factories], ["Dockyards", F.dockyards], ["Fuel stock", F.fuel, "pct"],
+                ["Convoys free", F.convoys_free != null ? F.convoys_free + " of " + F.convoys_total : null, "txt"]];
+  if (d.war) list.push(["Our casualties", F.casualties_own], ["Enemy casualties", F.casualties_enemy],
+                       ["Casualty ratio", F.casualties_own ? (F.casualties_enemy / F.casualties_own).toFixed(1) + " : 1" : null, "txt"]);
+  for (const [l, v, k] of list) {
     const f = el("div", "fig"); f.appendChild(el("div", "l", l)); f.appendChild(el("div", "v", num(v, k))); figs.appendChild(f);
   }
   const kvs = $("kvs"); kvs.replaceChildren();
   const kv = (k, v, cls) => { if (!v) return; const r = el("div", "kv"); r.appendChild(el("span", "k", k)); r.appendChild(el("span", cls || "", v)); kvs.appendChild(r); };
-  kv("National focus", d.focus); kv("At war with", d.war, "warn"); if (!d.war) kv("Next war", d.operation);
+  kv("National focus", d.focus); if (!d.war) kv("Next war", d.operation);
+  for (const e of d.enemies || []) kv(e.name, "our casualties " + num(e.casualties_own) + " · theirs " + num(e.casualties_enemy));
 
   const O = d.orders || {}, P = d.pace || {}, H = d.health || {}, ag = $("agent"); ag.replaceChildren();
   const line = (k, v, cls) => { const r = el("div", "kv"); r.appendChild(el("span", "k", k)); r.appendChild(el("span", "mono " + (cls || ""), v)); ag.appendChild(r); };
